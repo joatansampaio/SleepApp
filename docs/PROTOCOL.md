@@ -81,6 +81,57 @@ Base position with sub 2 or 3 is not a plain read: it means "keep moving".
 
 - Observed: moves finished normally with position reads about once per second. Final positions can be off by 1.
 
+## Automatic pressure checks
+
+**Observed** (2026-12-23, read only). A subsequent LRSG reply was
+`01 00 00 0e 10 00 14 00 00 07 08 00 00 78 01`. Only the right flag was set.
+The four bytes after the flags equal 3600 as a big-endian integer. This is consistent with
+an hourly interval in seconds, but its meaning and writability are unconfirmed. Only decode
+the flags. They do not establish connectivity or prove the pump ran.
+
+**From source.** The [MCR command list](https://github.com/kristofferR/ha_smartbed/blob/a7b2f5c/docs/beds/sleep-number-services.md#older-mcr-commands)
+has per-side Responsive Air enable and status. Its preset timer concerns base positions.
+There is no documented timed firmness write in that list.
+
+[Sleep Number](https://support.sleepnumber.com/hc/en-us/articles/115000111913-What-Is-Responsive-Air-Technology-and-How-Does-It-Work)
+describes approximate hourly checks while sleeping, four-hour daytime checks and possible
+reinflation 30 minutes after everyone leaves. Above Snore, a smart adjustable base can
+prevent adjustments. [360 beds require an online connection](https://support.sleepnumber.com/hc/en-us/articles/115000114274-Troubleshooting-Responsive-Air).
+These are manufacturer descriptions, unverified on this pump.
+
+### Connectivity and setup
+
+**From source** (Sleep Number Android 5.4.11, base APK SHA-256
+`8b0ab92839ddf064caea701b571282efc3f4b5bbd3d25f6a2582a68da7ae6474`,
+matching [SleepNumberApp's analysis](https://github.com/newtro/SleepNumberApp/blob/f06dace/docs/PROTOCOL-FROM-APK.md)).
+The MCR GetResponsiveAirCall decodes only the two flags. SetResponsiveAirCall writes
+one per-side boolean as a big-endian 32-bit integer. No interval setter was found.
+
+- Read keys via `52 1C 0`. For long values the [MCR implementation](https://github.com/kristofferR/ha_smartbed/blob/a7b2f5c/custom_components/adjustable_bed/beds/sleep_number/mcr.py)
+  uses `52 1D 2` with the same key, then empty requests cycling subs 12 through 14.
+  The header contains big-endian CRC32 and byte length. Sub 15 rejects the request.
+- `SYST` bytes 0–2 are Wi-Fi, internet and server status. The app's WifiStatus,
+  InternetStatus and ServerStatus enums give the mappings in `tools/native_status.py`.
+  Wi-Fi 1 or 2 means associated, 6 means Ethernet. Internet and server each use 1
+  for connected. This is a readiness check only.
+- `SWSI` returns JSON on supported firmware. WifiSetupInformation version 1 selects
+  single-network support. UniversalWifiConfigurator can then use `SWSS` for credentials.
+  On failure the app falls back to an account API for adding Wi-Fi. LegacyBedConfigurator
+  also uses server-provided configuration. SleepApp only offers direct setup after
+  a positive version 1 response, and checks again before sending.
+- From source (GetSleepExpertWifiListCall, SetWifiCredentialsCall and SeDataManager).
+  Read `SWSC` as a JSON array. Sort by signal, keep one row per SSID. For version 1,
+  send `SWSS` with JSON fields `ssid`, `password` and `security`. The long write header
+  is `52 1D 1`, key, CRC32 and length (both big-endian 32-bit). Cycle subs 9–11 in
+  15-byte chunks, ending with a short chunk. No direct write has been verified on hardware.
+
+**Observed** (2026-12-23). `SYST` returned four bytes, starting `03 02 04`
+(searching, connecting, server disconnected). The long read header also reported four
+bytes. `SWSI` was rejected on the short path and returned sub 15 on the long path.
+This does not establish support for sending network credentials directly.
+A long `SWSC` read returned an empty array initially. A later read returned a
+checksum-valid list that the SleepApp decoder parsed successfully. No credentials were sent.
+
 ## Practical notes
 
 - The project says the bed accepts one Bluetooth client at a time, so close the SleepIQ app first.

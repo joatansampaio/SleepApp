@@ -48,6 +48,11 @@
       <button type="button" class="primary" id="connect">Connect</button>
       <button type="button" class="quiet" id="another" hidden>Choose a different bed</button>
     </div>
+    <div id="wifi-next" hidden>
+      <h2>Finish Wi-Fi setup</h2>
+      <p>Bluetooth is free. In the Sleep Number app, select Smart Bed → Finish Setup, or Settings → Connectivity → Change WiFi.</p>
+      <p>After setup, close Sleep Number and tap Connect here to check the bed’s status.</p>
+    </div>
     <button type="button" class="quiet" id="demo">Try the demo bed</button>
   </section>
 
@@ -96,9 +101,52 @@
       <p class="hint" id="saved-note">Each change is also saved as the bed's Favorite firmness.</p>
     </section>
 
+    <section id="wifi" hidden aria-labelledby="wifi-title">
+      <h2 id="wifi-title">Bed Wi-Fi</h2>
+      <p id="air-network" role="status"></p>
+      <button type="button" id="wifi-open" aria-expanded="false" aria-controls="wifi-panel">Set up Wi-Fi</button>
+      <div id="wifi-panel" hidden>
+        <p id="wifi-message" role="status"></p>
+        <div id="wifi-legacy" hidden>
+          <p>This pump needs the Sleep Number app for Wi-Fi setup. You can check which networks the bed sees here.</p>
+          <ol>
+            <li>Disconnect below to free Bluetooth.</li>
+            <li>In Sleep Number, sign in and open <strong>Smart Bed → Finish Setup</strong>. For a saved bed, use <strong>Settings → Connectivity → Change WiFi</strong>.</li>
+            <li>Choose your network there. Close Sleep Number and reconnect here to verify.</li>
+          </ol>
+          <button type="button" id="wifi-release">Disconnect for setup</button>
+          <a href="https://support.sleepnumber.com/hc/en-us/articles/360000163334-Connect-Your-Sleep-Number-Smart-Bed-to-Wi-Fi" target="_blank" rel="noreferrer">Pairing instructions</a>
+        </div>
+        <button type="button" id="wifi-scan">Scan from bed</button>
+        <p id="wifi-count" class="hint" role="status"></p>
+        <ul id="wifi-list"></ul>
+        <form id="wifi-form" autocomplete="off" hidden>
+          <label>Network name<input id="wifi-name" required autocapitalize="none" spellcheck="false" maxlength="32" autocorrect="off"></label>
+          <label>Security<select id="wifi-security"><option>WPA2</option><option>WPA3</option></select></label>
+          <label id="wifi-secret">Wi-Fi password<input type="password" id="wifi-password" autocomplete="off" minlength="8" maxlength="63" required></label>
+          <p class="hint" id="wifi-note"></p>
+          <button type="submit" class="primary">Connect bed</button>
+        </form>
+        <p id="wifi-result" role="status"></p>
+      </div>
+    </section>
+
+    <section id="air" hidden aria-labelledby="air-title">
+      <h2 id="air-title">Responsive Air</h2>
+      <p class="hint">The bed checks pressure about hourly during sleep and every four hours by day. It adds or releases air as needed.</p>
+      <div data-air="left">Left <span role="status"></span></div>
+      <div data-air="right">Right <span role="status"></span></div>
+      <p id="air-warning" class="hint">On shows the saved setting. Automatic adjustments require an online 360 bed.</p>
+      <details>
+        <summary>Setup and troubleshooting</summary>
+        <p>To turn on Responsive Air, disconnect SleepApp and use the Sleep Number app. Open Smart Bed, choose the side and turn on Responsive Air. Reconnect here to verify.</p>
+        <p>A raised head above Snore can pause adjustments. The bed may add air about 30 minutes after everyone leaves.</p>
+      </details>
+    </section>
+
     <section id="light-row">
       <h2 id="light-title">Under-bed light</h2>
-      <button type="button" id="light" role="switch" aria-checked="false" aria-labelledby="light-title"><span></span></button>
+      <button type="button" id="light" class="switch" role="switch" aria-checked="false" aria-labelledby="light-title"><span></span></button>
     </section>
 
     <button type="button" class="quiet" id="disconnect">Disconnect</button>

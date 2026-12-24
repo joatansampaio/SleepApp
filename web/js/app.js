@@ -50,6 +50,7 @@ async function attach(transport, { stopFirst = false } = {}) {
     await b.load();
   } catch (e) { b.close(); throw e; }
   if (!b.connected) throw new Error("The bed disconnected.");
+  $("#wifi-next").hidden = true;
   bed = b;
   b.addEventListener("change", render);
   b.addEventListener("closed", (e) => { if (bed === b) lost(e.detail.interrupted); });
@@ -122,16 +123,110 @@ $("#demo").onclick = async () => {
   demo = true; alarm(null);
   try { await attach(new SimBed()); } catch (e) { showStart(); report(e); }
 };
-$("#disconnect").onclick = async () => {
+$("#disconnect").onclick = disconnect;
+async function disconnect() {
   const b = bed;
   if (!b) return;
   if (b.motion) { try { await b.stopAll(); } catch (e) { alarm(e.message); return; } }
   bed = null;                                 // so closing is not treated as a lost connection
   clearDrafts(); b.close(); showStart();
-};
+}
 $("#copy").onclick = async () => {
   try { await navigator.clipboard.writeText(location.href); toast("Address copied. Paste it into Bluefy."); }
   catch { toast(location.href); }
+};
+
+// ---- Bed Wi-Fi ----------------------------------------------------------
+const wifi = $("#wifi-panel"), form = $("#wifi-form"), password = $("#wifi-password");
+let wifiOwner = null;
+function closeWifi() {
+  wifiOwner?.cancelWifi();
+  wifiOwner = null;
+  wifi.hidden = form.hidden = $("#wifi-legacy").hidden = true;
+  $("#wifi-open").textContent = "Set up Wi-Fi";
+  $("#wifi-open").setAttribute("aria-expanded", "false");
+  form.reset();
+  $("#wifi-list").replaceChildren();
+  for (const id of ["wifi-count", "wifi-message", "wifi-result"]) $("#" + id).textContent = "";
+}
+
+$("#wifi-open").onclick = async () => {
+  if (!wifi.hidden) { closeWifi(); render(); return; }
+  if (!bed || bed.busy) return;
+  const b = wifiOwner = bed;
+  wifi.hidden = false;
+  $("#wifi-open").textContent = "Close setup";
+  $("#wifi-open").setAttribute("aria-expanded", "true");
+  $("#wifi-message").textContent = "Checking this pump…";
+  try {
+    const direct = await b.wifiSupported();
+    if (wifiOwner !== b) return;
+    $("#wifi-message").textContent = direct ? "Choose a network or enter its name." : "";
+    $("#wifi-legacy").hidden = direct;
+    form.hidden = !direct;
+    password.disabled = $("#wifi-secret").hidden = demo;
+    $("#wifi-note").textContent = demo ? "Demo only. A sample password is supplied." :
+      "Experimental. SleepApp sends the password over Bluetooth without saving it. Link encryption cannot be verified. Use a guest network and confirm you chose your own bed.";
+  } catch {
+    if (wifiOwner === b) $("#wifi-message").textContent = "Could not check compatibility. Close setup and retry.";
+  }
+};
+
+$("#wifi-release").onclick = async () => {
+  if (!bed || bed.busy || bed.wifiBusy) return;
+  await disconnect();
+  if (!bed) {
+    $("#wifi-next").hidden = false;
+    $("#wifi-next").scrollIntoView({ block: "center" });
+  }
+};
+$("#wifi-scan").onclick = async () => {
+  const b = wifiOwner;
+  if (!b || b.busy || b.wifiBusy) return;
+  const list = $("#wifi-list"), count = $("#wifi-count");
+  list.replaceChildren();
+  count.textContent = "Scanning from the bed. This may take a minute…";
+  try {
+    const rows = await b.scanWifi();
+    if (wifiOwner !== b) return;
+    count.textContent = rows.length ? "Networks seen by the bed" : "No networks yet. Scan again in a few seconds.";
+    for (const { ssid, security } of rows) {
+      const item = document.createElement("li");
+      const choose = !form.hidden && ["WPA2", "WPA3"].includes(security);
+      const label = document.createElement(choose ? "button" : "span");
+      label.textContent = ssid + (security ? " · " + security : "");
+      if (choose) label.onclick = () => {
+        $("#wifi-name").value = ssid;
+        $("#wifi-security").value = security;
+        password.value = "";
+        (demo ? $("#wifi-name") : password).focus();
+      };
+      item.append(label);
+      list.append(item);
+    }
+  } catch {
+    if (wifiOwner === b) count.textContent = "Scan interrupted or unavailable. Move closer and try again.";
+  }
+};
+
+form.onsubmit = async event => {
+  event.preventDefault();
+  const b = wifiOwner;
+  if (!b || b.busy || b.wifiBusy || form.hidden) return;
+  if (!demo && !confirm("Send Wi-Fi settings to this bed? This may replace its saved network and connect it to Sleep Number.")) {
+    password.value = "";
+    return;
+  }
+  const result = $("#wifi-result");
+  result.textContent = "Sending settings…";
+  try {
+    const transfer = b.connectWifi($("#wifi-name").value, demo ? "demo-only" : password.value, $("#wifi-security").value);
+    password.value = "";
+    await transfer;
+    if (wifiOwner === b) result.textContent = "Settings sent. Check Bed Wi-Fi above for the current connection.";
+  } catch (e) {
+    if (wifiOwner === b) result.textContent = e instanceof Cancelled ? "Transfer interrupted." : e.message;
+  }
 };
 
 // ---- movement -----------------------------------------------------------
@@ -206,7 +301,7 @@ function clearDrafts() {
 }
 for (const panel of $$(".firm > div")) {
   const s = panel.dataset.side;
-  for (const b of panel.querySelectorAll("button")) {
+  for (const b of panel.querySelectorAll("[data-step]")) {
     b.onclick = () => {
       if (!bed?.state.pump) return;
       const now = draft[s] ?? bed.firmness[s] ?? bed.state.pump[s];
@@ -252,6 +347,28 @@ function render() {
   const s = bed?.state;
   $("#base").hidden = !s?.features?.base;
   $("#foot").hidden = !s?.features?.foot;
+  if (wifiOwner && wifiOwner !== bed) closeWifi();
+  $("#wifi").hidden = !s?.features?.auto;
+  $("#wifi-open").disabled = wifi.hidden && (!bed || bed.busy);
+  for (const el of $$("#wifi-scan, #wifi-release, #wifi-form button, #wifi-name, #wifi-security")) {
+    el.disabled = !bed || bed.busy || bed.wifiBusy;
+  }
+  $("#air").hidden = !s?.features?.auto;
+  const n = s?.network;
+  $("#air-network").textContent = bed?.airOnline ? "Connected to Sleep Number" :
+    !n ? "Connection status unavailable" :
+    n.wifi === 3 ? "Searching for Wi-Fi" :
+    n.wifi === 4 ? "Wi-Fi password rejected" :
+    n.wifi === 7 ? "Wi-Fi network not found" :
+    ![1, 2, 6].includes(n.wifi) ? "Wi-Fi connection unconfirmed" :
+    n.internet !== 1 ? "Network connected · Internet unavailable" :
+    "Internet connected · Sleep Number unavailable";
+  $("#air-warning").hidden = !!bed?.airOnline;
+  for (const row of $$("[data-air]")) {
+    const side = row.dataset.air, on = s?.auto?.[side];
+    row.querySelector("span").textContent = on == null ? "Unknown" : on ? "On" : "Off";
+    row.toggleAttribute("data-on", !!on);
+  }
   $("#light-row").hidden = !s?.features?.light;
   $("#lamp").toggleAttribute("data-on", !!s?.light);
   $("#light").setAttribute("aria-checked", String(!!s?.light));
@@ -259,7 +376,7 @@ function render() {
   $("#activity").textContent = activity();
   $("#near").toggleAttribute("data-on", !bed || side !== "left");
   $("#far").toggleAttribute("data-on", !bed || side !== "right");
-  for (const b of $$(".holds button, .presets button, .firm button")) b.disabled = !bed;
+  for (const b of $$(".holds button, .presets button, .firm [data-step]")) b.disabled = !bed;
   for (const b of $$("[data-preset]")) {
     b.toggleAttribute("data-on", !!s?.base && sides().every((x) => s.base[x].preset === b.dataset.preset));
   }
@@ -301,9 +418,9 @@ function draw() {
 
 // ---- keeping up to date -------------------------------------------------
 
-setInterval(() => { if (bed && !bed.busy && !document.hidden) bed.refresh().catch(() => {}); }, 5000);
+setInterval(() => { if (bed && !bed.busy && !bed.wifiBusy && !document.hidden) bed.refresh().catch(() => {}); }, 5000);
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) release();
+  if (document.hidden) { release(); password.value = ""; }
   else if (bed && !bed.busy) bed.refresh().catch(() => {});
 });
 

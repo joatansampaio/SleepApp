@@ -1,3 +1,4 @@
+import { networks, sendWifi, supportsSetup } from "./wifi.js";
 // Talks to one bed over any transport ({ write(bytes), onData, onClose, close() }).
 import {
   encode, FrameReader, decodeBase, decodeFeatures, decodePinch, decodePump,
@@ -7,12 +8,14 @@ import {
 // Asked for 105, the real bed ran its pump and still reported 100.
 export const FIRMEST = 100;
 
+const ascii = (s) => [...s].map((c) => c.charCodeAt(0));
+
 export class Cancelled extends Error {}
 export class BedError extends Error {}
 
 
 export class Bed extends EventTarget {
-  state = { pump: null, base: null, light: null, features: null };
+  state = { pump: null, base: null, light: null, auto: null, network: null, features: null };
   motion = null;                 // { kind: "hold" | "preset", sides, axis?, preset? }
   firmness = {};                 // side -> number being set
   connected = false;
@@ -46,7 +49,7 @@ export class Bed extends EventTarget {
   /** Read what this bed has, then its current state. */
   async load() {
     const nodes = (await this.#read(NODES, 0x12)).payload;
-    this.state.features = { base: nodes.includes(0x41), foot: false, light: false };
+    this.state.features = { base: nodes.includes(0x41), foot: false, light: false, auto: nodes.includes(0x51) };
     if (this.state.features.base) {
       Object.assign(this.state.features, decodeFeatures((await this.#read(BASE, 0x25)).payload));
     }
@@ -57,6 +60,7 @@ export class Bed extends EventTarget {
     await this.#readPump();
     if (this.state.features?.base) await this.#readBase();
     if (this.state.features?.light) await this.#readLight();
+    if (this.state.features?.auto) await this.#readAuto();
   }
 
   get busy() { return !!(this.motion || this.#pumpBusy || this.#stopping); }
@@ -94,7 +98,7 @@ export class Bed extends EventTarget {
   }
 
   /** Send and wait for the matching reply, retrying lost messages. */
-  #request(msg, { guard, tries = 3 } = {}) {
+  #request(msg, { guard, tries = 3, timeout = 1000 } = {}) {
     const key = (msg.node & 0xf0) << 8 | msg.func;
     const job = (this.#keyLocks.get(key) ?? Promise.resolve()).then(async () => {
       for (let n = 0; n < tries; n++) {
@@ -105,7 +109,7 @@ export class Bed extends EventTarget {
         reply.catch(() => {});
         try {
           await this.#writeFrame(msg, guard);
-          const late = new Promise((r) => { timer = setTimeout(r, this.#ms(1000), null); });
+          const late = new Promise((r) => { timer = setTimeout(r, this.#ms(timeout), null); });
           const f = await Promise.race([reply, late]);
           if (f) return f;
         } finally {
@@ -157,9 +161,68 @@ export class Bed extends EventTarget {
     if (this.state.light !== on) throw new BedError("The light did not change.");
   }
 
+  // ---- Wi-Fi ------------------------------------------------------------
+  #wifiTask = null;
+  get wifiBusy() { return !!this.#wifiTask; }
+  cancelWifi() { this.#wifiTask = null; }
+
+  async #wifi(work) {
+    if (this.busy || this.wifiBusy || this.state.pump?.adjusting || this.state.base?.moving) {
+      throw new BedError("Wait for the bed to finish adjusting.");
+    }
+    const epoch = this.#epoch, pump = this.#pumpEpoch, task = {};
+    this.#wifiTask = task;
+    const guard = () => this.#wifiTask === task && this.connected && !this.busy &&
+      epoch === this.#epoch && pump === this.#pumpEpoch;
+    this.#changed();
+    try {
+      return await work(async (func, sub, payload = []) => {
+        const f = await this.#queued({ node: HUB, func, sub, payload }, { tries: 1, guard, timeout: 2200 });
+        if (!guard()) throw new Cancelled();
+        return f;
+      });
+    } finally {
+      if (this.#wifiTask === task) this.#wifiTask = null;
+      this.#changed();
+    }
+  }
+
+  wifiSupported() { return this.#wifi(supportsSetup); }
+  scanWifi() { return this.#wifi(networks); }
+  async connectWifi(ssid, password, security) {
+    await this.#wifi(ask => sendWifi(ask, ssid, password, security));
+    await this.#readAuto();
+  }
+
+  // ---- auto-adjust (Responsive Air) --------------------------------------
+
+  async #status(key) {
+    try {
+      const f = await this.#queued({ node: HUB, func: 0x1c, payload: ascii(key) }, { tries: 1 });
+      return f.sub === 0 ? f.payload : null;
+    } catch (e) {
+      if (!(e instanceof BedError)) throw e;
+      return null; // Optional status must not block manual control.
+    }
+  }
+
+  async #readAuto() {
+    const status = await this.#status("SYST");
+    const flags = await this.#status("LRSG");
+    this.state.network = status?.length >= 3
+      ? { wifi: status[0], internet: status[1], server: status[2] } : null;
+    this.state.auto = flags?.length ? { right: !!(flags[0] & 1), left: !!(flags[0] & 2) } : null;
+    this.#changed();
+  }
+
+  get airOnline() {
+    const n = this.state.network;
+    return !!n && [1, 2, 6].includes(n.wifi) && n.internet === 1 && n.server === 1;
+  }
+
   // ---- firmness ---------------------------------------------------------
 
-  /** Set one side and save it as the bed's Favorite, which the evening check restores.
+  /** Set one side and save it as the bed's Favorite, which the scheduled check restores.
    *  A newer number for the same side replaces an older one. */
   setFirmness(side, value) {
     this.firmness[side] = Math.min(FIRMEST, Math.max(5, Math.round(value / 5) * 5));
@@ -292,7 +355,7 @@ export class Bed extends EventTarget {
 
   async #sendStops(sides) {
     const msg = (s) => ({
-      node: HUB, func: 0x1b, payload: [...(s === "left" ? "MFHL110" : "MFHR110")].map((c) => c.charCodeAt(0)),
+      node: HUB, func: 0x1b, payload: ascii(s === "left" ? "MFHL110" : "MFHR110"),
     });
     // Send to every side at once, then again waiting for each answer.
     await Promise.all(sides.map((s) => this.#writeFrame(msg(s))));

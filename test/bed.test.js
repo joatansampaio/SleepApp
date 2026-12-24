@@ -5,7 +5,7 @@ import { SimBed } from "../web/js/sim.js";
 
 const speed = 20;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms / speed));
-const isStop = (f) => f.node === 0x52, isMove = (f) => f.node === 0x42 && (f.func === 0x11 || f.func === 0x15);
+const isStop = (f) => f.node === 0x52 && f.func === 0x1b, isMove = (f) => f.node === 0x42 && (f.func === 0x11 || f.func === 0x15);
 const isKeep = (f) => f.node === 0x42 && f.func === 0x12 && f.sub >= 2;
 
 async function setup(t) {
@@ -20,7 +20,7 @@ const o = { concurrency: true };
 test("bed", o, async (t) => {
   await t.test("loads state", o, async (t) => {
     const { bed } = await setup(t);
-    assert.deepEqual(bed.state.features, { base: true, foot: true, light: true });
+    assert.deepEqual(bed.state.features, { base: true, foot: true, light: true, auto: true });
     assert.equal(bed.state.pump.left, 40);
     assert.equal(bed.state.light, false);
   });
@@ -29,6 +29,33 @@ test("bed", o, async (t) => {
     const { bed, sim } = await setup(t);
     await bed.setLight(true); assert.equal(sim.light, 1); assert.equal(bed.state.light, true);
     await bed.setLight(false); assert.equal(sim.light, 0);
+  });
+
+  await t.test("offline 360 reports saved flags without sending control writes", o, async (t) => {
+    const { bed, sim } = await setup(t);
+    for (const status of [[3, 2, 4, 0], [1, 1, 4], [1, 1], [0, 0, 0]]) {
+      sim.network = status;
+      await bed.refresh();
+      assert.equal(bed.airOnline, false);
+      assert.equal(bed.state.auto.right, true);
+    }
+    assert.equal(sim.log.filter(f => f.func === 0x1b).length, 0);
+    sim.network = [2, 1, 1];
+    await bed.refresh();
+    assert.equal(bed.airOnline, true);
+    sim.mute = f => f.func === 0x1c && f.payload[0] === 83;
+    await bed.refresh();
+    assert.equal(bed.airOnline, false);
+    assert.equal(bed.state.network, null);
+  });
+
+  await t.test("missing Responsive Air status leaves manual controls usable", o, async (t) => {
+    const { bed, sim } = await setup(t);
+    sim.mute = f => f.func === 0x1c;
+    await bed.refresh();
+    assert.equal(bed.state.auto, null);
+    await bed.setLight(true);
+    assert.equal(sim.light, 1);
   });
 
   await t.test("firmness: latest number wins and sides do not interrupt each other", o, async (t) => {

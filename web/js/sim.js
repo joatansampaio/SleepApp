@@ -1,3 +1,4 @@
+import { header } from "./wifi.js";
 // A pretend bed that speaks the real protocol. Used by demo mode and the tests.
 import { encode, FrameReader, PUMP, BASE, HUB, NODES } from "./protocol.js";
 
@@ -7,7 +8,15 @@ const POSES = { 1: [30, 15], 4: [0, 0], 5: [35, 45], 6: [15, 0] };
 export class SimBed {
   onData = () => {}; onClose = () => {};
   log = [];                                 // every frame received, for tests
-  light = 0; adjusting = 0; firm = [55, 40]; favorite = [55, 40]; stuck = false; ceiling = 255; short = 0;
+  light = 0; adjusting = 0; firm = [55, 40]; favorite = [55, 40]; stuck = false; auto = 1; ceiling = 255; short = 0;
+  wifiVersion = 1;
+  #scan = new TextEncoder().encode(JSON.stringify([
+    { ssid: "Demo home", security: "WPA2", signal: -43 },
+    { ssid: "Demo guest", security: "WPA3", signal: -67 },
+  ]));
+  #offset = 0;
+  #remaining = null;
+  network = [1, 1, 1, 0];
   pos = [0, 0, 0, 0];                       // head right, head left, foot right, foot left
   target = [0, 0, 0, 0]; preset = [0, 0];
   events = [0, 0, 0, 0]; fault = 0; homing = false; mute = () => false; ignoreStops = 0;
@@ -33,7 +42,8 @@ export class SimBed {
 
   async write(bytes) {
     for (const f of this.#reader.push(bytes)) {
-      this.log.push({ ...f, at: Date.now() });
+      const secret = f.func === 0x1d && f.sub >= 9 && f.sub <= 11;
+      this.log.push({ ...f, payload: secret ? [] : f.payload, at: Date.now() });
       if (this.mute(f)) continue;
       const r = this.#handle(f);
       if (!r) continue;
@@ -78,8 +88,37 @@ export class SimBed {
         this.preset[sub] = p[0]; if (p[0] === 4) this.homing = false;
         [this.target[sub], this.target[2 + sub]] = POSES[p[0]];
         return {};
+      case HUB << 8 | 0x1d:
+        if (sub === 2 && String.fromCharCode(...p) === "SWSC") {
+          this.#offset = 0;
+          return { sub, payload: header(this.#scan) };
+        }
+        if (sub >= 12 && sub <= 14) return { sub, payload: this.#scan.slice(this.#offset, this.#offset += 15) };
+        if (sub === 1 && String.fromCharCode(...p.slice(0, 4)) === "SWSS" && this.wifiVersion === 1) {
+          this.#remaining = new DataView(Uint8Array.from(p).buffer).getUint32(8);
+          return { sub };
+        }
+        if (sub >= 9 && sub <= 11 && this.#remaining !== null) {
+          this.#remaining -= p.length;
+          if (!this.#remaining && p.length < 15) {
+            this.network = [1, 1, 1, 0];
+            this.#remaining = null;
+          }
+          return { sub };
+        }
+        return { sub: 15 };
+      case HUB << 8 | 0x1c:
+        switch (String.fromCharCode(...p)) {
+          case "SWSI": return this.wifiVersion === 1
+            ? { payload: new TextEncoder().encode('{"version":1}') } : { sub: 15 };
+          case "SYST": return { payload: this.network };
+          case "LRSG": return { payload: [this.auto, 0, 0, 14, 16] };
+          default: return { sub: 15 };
+        }
       case HUB << 8 | 0x1b: {
-        const side = String.fromCharCode(...p) === "MFHL110" ? 1 : 0;
+        const text = String.fromCharCode(...p);
+        const side = { MFHR110: 0, MFHL110: 1 }[text];
+        if (side === undefined) return { sub: 15 };
         if (this.ignoreStops > 0) { this.ignoreStops--; return {}; }
         this.preset[side] = 0;
         this.target[side] = this.pos[side]; this.target[2 + side] = this.pos[2 + side];

@@ -31,6 +31,36 @@ Pushing to `main` runs the tests and publishes `web/`.
 | `docs/PROTOCOL.md` | What is known about the protocol, and what was tried |
 | `tools/` | Python scripts for exploring a bed from a computer |
 
+## Bed Wi-Fi
+
+Connect over Bluetooth and open **Bed Wi-Fi → Set up Wi-Fi → Scan from bed**.
+The list comes from the pump. A first scan may be empty while the pump searches.
+
+- On the tested 360 pump, choose **Disconnect for setup** and follow the
+  [Sleep Number Wi-Fi instructions](https://support.sleepnumber.com/hc/en-us/articles/360000163334-Connect-Your-Sleep-Number-Smart-Bed-to-Wi-Fi).
+  Close Sleep Number and reconnect here to check connectivity.
+- Pumps reporting setup version 1 offer experimental direct setup. Choose a network or enter
+  its name, select WPA2 or WPA3, and confirm the transfer. Use a guest network you control.
+  SleepApp cannot verify Bluetooth encryption. It does not persist passwords or send them
+  to a web service. The bed may contact Sleep Number once connected.
+- **Try the demo bed** uses simulated networks and a sample password. Direct setup has only
+  been tested in this simulation. A transfer acknowledgement does not confirm a connection.
+
+## Built-in pressure checks
+
+Responsive Air lets the bed maintain each side's selected firmness with SleepApp closed.
+The bed chooses when to add or release air. It checks roughly hourly during sleep and
+every four hours by day. A custom time or an inflate-only cycle is unavailable in SleepApp.
+
+360 beds must stay online. SleepApp displays the saved settings and connection status.
+With the Python dependencies below installed, run `.venv/bin/python tools/native_status.py`
+for a read-only setup check. It reads the address from `.bed-address` and prints no network names.
+
+For [official setup](https://support.sleepnumber.com/hc/en-us/articles/115003248614-How-to-turn-on-Responsive-Air-technology),
+disconnect SleepApp, confirm the bed is online in the Sleep Number app, open **Smart Bed**,
+select the side and turn on **Responsive Air**. Close that app and reconnect to check the flags.
+See [protocol observations](docs/PROTOCOL.md#automatic-pressure-checks) for limitations.
+
 ## Scheduled firmness check (Linux, optional)
 
 `tools/restore_firmness.py` compares each side with the Favorite firmness saved in the bed and puts it
