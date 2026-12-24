@@ -64,7 +64,7 @@ Base position with sub 2 or 3 is not a plain read: it means "keep moving".
 | Save Favorite firmness | `02 13 side` | value |
 | Preset | `42 15 side` | preset, `00`. Favorite 1, Flat 4, Zero G 5, Snore 6 |
 | Head / foot position | `42 11 side` | 12 bytes of `FF`; head: bytes 0-1 = target, `00`; foot: bytes 2-3. **Observed:** left head 2 to 10 in under 4 s and back to 1; no other section moved |
-| Auto-adjust on/off | `52 1B 0` | text `LRRE` (right) or `LRLE` (left), then `00 00 00 01` on or `00 00 00 00` off. **Observed:** off worked for the left side; on was acknowledged twice but stayed off. Do not rely on it |
+| Auto-adjust on/off | `52 1B 0` | text `LRRE` (right) or `LRLE` (left), then `00 00 00 01` on or `00 00 00 00` off. **Observed:** off worked for the left side; on was acknowledged every time but stayed off, also with the number as `01 00 00 00`. Sleep Number says the bed must be online for this feature. **Do not send off: there is no known way back over Bluetooth** |
 | Stop the base | `52 1B 0` | text `MFHR110` (right) or `MFHL110` (left). **Observed:** left accepted while still; not yet tried mid-movement |
 
 - A position move needs repeated position reads with sub 2 (right) or 3 (left), about 3 per second, until it
