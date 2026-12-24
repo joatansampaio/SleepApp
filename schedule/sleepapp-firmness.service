@@ -4,5 +4,7 @@ Description=Put the bed's firmness back to its saved Favorite
 [Service]
 Type=oneshot
 WorkingDirectory=%h/Projects/SleepApp
-ExecStart=/usr/bin/env uv run -q tools/restore_firmness.py --tries 5
+ExecStart=%h/Projects/SleepApp/.venv/bin/python tools/restore_firmness.py --tries 5
 TimeoutStartSec=20min
+# Bluetooth only: this job has no internet access, so it cannot come to depend on it.
+PrivateNetwork=yes

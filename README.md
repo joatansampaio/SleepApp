@@ -35,12 +35,12 @@ Pushing to `main` runs the tests and publishes `web/`.
 
 `tools/restore_firmness.py` compares each side with the Favorite firmness saved in the bed and puts it
 back if it differs. SleepApp saves every firmness change as the Favorite. Write the bed's address to
-`.bed-address`, then schedule it for every 3 hours, day and night:
+`.bed-address`, run `uv venv .venv && uv pip install --python .venv/bin/python bleak` once, then schedule it for every 3 hours, day and night:
 
     systemctl --user link "$PWD"/schedule/sleepapp-firmness.service
     systemctl --user enable --now "$PWD"/schedule/sleepapp-firmness.timer
 
-The unit expects the project in `~/Projects/SleepApp`.
+The scheduled job uses only Bluetooth and is blocked from the internet. The unit expects the project in `~/Projects/SleepApp`.
 
 ## Credit
 
