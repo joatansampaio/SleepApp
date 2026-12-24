@@ -1,4 +1,4 @@
-import { Bed, Cancelled } from "./bed.js";
+import { Bed, Cancelled, FIRMEST } from "./bed.js";
 import { SimBed } from "./sim.js";
 import { openTransport, pickBed, supported } from "./ble.js";
 
@@ -210,7 +210,7 @@ for (const panel of $$(".firm > div")) {
     b.onclick = () => {
       if (!bed?.state.pump) return;
       const now = draft[s] ?? bed.firmness[s] ?? bed.state.pump[s];
-      draft[s] = Math.min(100, Math.max(5, Math.round(now / 5) * 5 + Number(b.dataset.step)));
+      draft[s] = Math.min(FIRMEST, Math.max(5, Math.round(now / 5) * 5 + Number(b.dataset.step)));
       clearTimeout(draftTimer[s]);
       // Wait for the tapping to finish so the pump makes one change.
       draftTimer[s] = setTimeout(() => {
@@ -265,7 +265,8 @@ function render() {
   }
   for (const panel of $$(".firm > div")) {
     const x = panel.dataset.side, setting = bed?.firmness[x];
-    panel.querySelector("output").textContent = draft[x] ?? setting ?? s?.pump?.[x] ?? "–";
+    const value = draft[x] ?? setting ?? s?.pump?.[x];
+    panel.querySelector("output").textContent = value ?? "–";
     panel.toggleAttribute("data-busy", setting !== undefined || draft[x] !== undefined);
     panel.querySelector(".hint").textContent = setting !== undefined ? "Adjusting" : "";
   }

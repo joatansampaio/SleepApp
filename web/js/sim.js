@@ -7,7 +7,7 @@ const POSES = { 1: [30, 15], 4: [0, 0], 5: [35, 45], 6: [15, 0] };
 export class SimBed {
   onData = () => {}; onClose = () => {};
   log = [];                                 // every frame received, for tests
-  light = 0; adjusting = 0; firm = [55, 40]; favorite = 0;
+  light = 0; adjusting = 0; firm = [55, 40]; favorite = [55, 40]; stuck = false; ceiling = 255; short = 0;
   pos = [0, 0, 0, 0];                       // head right, head left, foot right, foot left
   target = [0, 0, 0, 0]; preset = [0, 0];
   events = [0, 0, 0, 0]; fault = 0; homing = false; mute = () => false; ignoreStops = 0;
@@ -55,9 +55,11 @@ export class SimBed {
       case PUMP << 8 | 0x12: return { sub: 1, payload: [this.adjusting, ...this.firm, 0, 0] };
       case PUMP << 8 | 0x02: this.adjusting = 0; clearTimeout(this.#pump); return { sub: 15 };
       case PUMP << 8 | 0x11:
-        this.firm[sub] = p[1]; this.adjusting = 1;
-        this.#pump = setTimeout(() => { this.adjusting = 0; }, 4000 / this.#speed);
+        this.firm[sub] = Math.min(this.ceiling, p[1]) - (this.short-- > 0 ? 5 : 0); this.adjusting = 1;
+        this.#pump = setTimeout(() => { this.adjusting = this.stuck ? 1 : 0; }, 4000 / this.#speed);
         return {};
+      case PUMP << 8 | 0x13: this.favorite[sub] = p[0]; return {};
+      case PUMP << 8 | 0x14: return { payload: [...this.favorite] };
       case BASE << 8 | 0x25: return { payload: [1, 100, 100, 0x15, 0x15, 0, 0] };
       case BASE << 8 | 0x28: return { payload: [0, ...this.events] };
       case BASE << 8 | 0x14: return { sub: 3, payload: [this.light, 0, 0] };

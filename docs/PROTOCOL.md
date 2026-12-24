@@ -60,6 +60,7 @@ Base position with sub 2 or 3 is not a plain read: it means "keep moving".
 | Under-bed light | `42 13 3` | `01 00 00` on, `00 00 00` off. **Observed:** bed acknowledged both and read back on, then off; the owner saw it light up |
 | Stop the pump | `02 02 0` | none |
 | Set firmness | `02 11 side` | `00`, value 5-100 in steps of 5. Stop the pump first. **Observed:** left 100 to 95 took about 10 s, back to 100 about 6 s, right side stayed at 100 |
+| Save Favorite firmness | `02 13 side` | value |
 | Preset | `42 15 side` | preset, `00`. Favorite 1, Flat 4, Zero G 5, Snore 6 |
 | Head / foot position | `42 11 side` | 12 bytes of `FF`; head: bytes 0-1 = target, `00`; foot: bytes 2-3. **Observed:** left head 2 to 10 in under 4 s and back to 1; no other section moved |
 | Stop the base | `52 1B 0` | text `MFHR110` (right) or `MFHL110` (left). **Observed:** left accepted while still; not yet tried mid-movement |
@@ -72,6 +73,8 @@ Base position with sub 2 or 3 is not a plain read: it means "keep moving".
 
 - Firmness reads show the new number within about 2 s, while the pump is still running. Use the `adjusting` byte,
   not the number, to tell when it has finished (observed).
+- Asked for 105, the bed acknowledged, ran the pump about 8 s and still reported 100 (observed). Whether it added
+  pressure is unknown. Set back to 100, it briefly read 95, so the number seems to be measured.
 - Stopping an idle pump gets a reply with sub 15 (observed; meaning unknown). The set that follows still works.
 
 - Observed: moves finished normally with position reads about once per second. Final positions can be off by 1.

@@ -4,6 +4,9 @@ import {
   PUMP, BASE, HUB, NODES, SIDE, PRESETS,
 } from "./protocol.js";
 
+// Asked for 105, the real bed ran its pump and still reported 100.
+export const FIRMEST = 100;
+
 export class Cancelled extends Error {}
 export class BedError extends Error {}
 
@@ -156,9 +159,10 @@ export class Bed extends EventTarget {
 
   // ---- firmness ---------------------------------------------------------
 
-  /** Set one side. A newer number for the same side replaces an older one. */
+  /** Set one side and save it as the bed's Favorite, which the evening check restores.
+   *  A newer number for the same side replaces an older one. */
   setFirmness(side, value) {
-    this.firmness[side] = Math.min(100, Math.max(5, Math.round(value / 5) * 5));
+    this.firmness[side] = Math.min(FIRMEST, Math.max(5, Math.round(value / 5) * 5));
     this.#changed();
     this.#pumpBusy ??= this.#runPump().finally(() => { this.#pumpBusy = null; this.#changed(); });
     return this.#pumpBusy;
@@ -169,6 +173,7 @@ export class Bed extends EventTarget {
     const guard = () => this.#pumpEpoch === epoch;
     try {
       // Starting one side stops the pump, so finish a side before the next.
+      let retried = null;
       for (let side; (side = Object.keys(this.firmness)[0]); ) {
         const value = this.firmness[side];
         await this.#queued({ node: PUMP, func: 0x02 }, { guard });
@@ -176,18 +181,30 @@ export class Bed extends EventTarget {
         const start = Date.now();
         // The number updates before the pump finishes, so watch `adjusting`.
         for (let still = 0; still < 3 && this.firmness[side] === value; ) {
-          if (Date.now() - start > this.#ms(120000)) throw new BedError("Firmness is taking too long to settle.");
+          if (Date.now() - start > this.#ms(75000)) {
+            await this.#request({ node: PUMP, func: 0x02 });
+            throw new BedError("Firmness took too long to settle, so the pump was stopped.");
+          }
           await this.#wait(800);
           still = (await this.#readPump({ guard })).adjusting ? 0 : still + 1;
         }
         if (this.firmness[side] !== value) continue;
+        // The reading is measured and can settle 5 short, so try once more.
+        if (this.state.pump[side] !== value && retried !== `${side}${value}`) { retried = `${side}${value}`; continue; }
         delete this.firmness[side];
-        if (this.state.pump[side] !== value) throw new BedError(`The ${side} side did not reach ${value}.`);
+        if (this.state.pump[side] !== value) throw new BedError(`The ${side} side stayed at ${this.state.pump[side]} instead of ${value}.`);
+        await this.#saveFavorite(side, value, guard);
       }
     } catch (e) {
       if (guard()) this.firmness = {};
       if (!(e instanceof Cancelled)) throw e;
     }
+  }
+
+  async #saveFavorite(side, value, guard) {
+    await this.#queued({ node: PUMP, func: 0x13, sub: SIDE[side], payload: [value] }, { guard });
+    const p = (await this.#read(PUMP, 0x14, 0, { guard })).payload;   // [right, left]
+    if (p[SIDE[side]] !== value) throw new BedError("Firmness is set, but the bed did not save it as Favorite.");
   }
 
   // ---- movement ---------------------------------------------------------

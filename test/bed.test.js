@@ -39,6 +39,34 @@ test("bed", o, async (t) => {
     assert.deepEqual(sim.firm, [60, 50]); assert.equal(sim.adjusting, 0); assert.deepEqual(bed.firmness, {});
   });
 
+  await t.test("firmness is saved as Favorite, and never goes above 100", o, async (t) => {
+    const { bed, sim } = await setup(t);
+    await bed.setFirmness("left", 110);
+    assert.deepEqual([sim.firm[1], sim.favorite], [100, [55, 100]]);
+    assert.ok(sim.log.every((f) => !(f.node === 2 && [0x11, 0x13].includes(f.func)) || f.payload.at(-1) <= 100));
+  });
+
+  await t.test("a number the bed cannot reach is reported and not saved", o, async (t) => {
+    const { bed, sim } = await setup(t);
+    sim.ceiling = 90;
+    await assert.rejects(bed.setFirmness("left", 100), /stayed at 90/);
+    assert.deepEqual(sim.favorite, [55, 40]);
+  });
+
+  await t.test("a reading that settles short is corrected", o, async (t) => {
+    const { bed, sim } = await setup(t);
+    sim.short = 1;
+    await bed.setFirmness("left", 100);
+    assert.deepEqual([sim.firm[1], sim.favorite[1]], [100, 100]);
+  });
+
+  await t.test("a pump that keeps running is stopped", o, async (t) => {
+    const { bed, sim } = await setup(t);
+    sim.stuck = true;
+    await assert.rejects(bed.setFirmness("left", 60), /pump was stopped/);
+    assert.equal(sim.adjusting, 0); assert.deepEqual(sim.favorite, [55, 40]);
+  });
+
   await t.test("hold moves only the chosen side; release stops it part way", o, async (t) => {
     const { bed, sim } = await setup(t);
     const h = bed.hold(["left"], "head", true);

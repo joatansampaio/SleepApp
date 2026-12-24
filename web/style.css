@@ -76,6 +76,8 @@ body[data-view="start"] #controls, body[data-view="start"] #stopbar, body[data-v
 .firm button { width: 56px; height: 52px; margin: .3rem; border-radius: 1rem; background: var(--raised); font-size: 1.6rem; line-height: 1; }
 .firm .hint { min-height: 1.3em; }
 
+#saved-note { text-align: center; }
+
 #light-row { display: flex; align-items: center; justify-content: space-between; }
 #light { width: 68px; height: 44px; padding: 4px; border-radius: 22px; background: var(--raised); transition: background .2s; }
 #light span { display: block; width: 36px; height: 36px; border-radius: 50%; background: var(--dusk); transition: transform .2s, background .2s; }

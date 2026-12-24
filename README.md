@@ -31,6 +31,17 @@ Pushing to `main` runs the tests and publishes `web/`.
 | `docs/PROTOCOL.md` | What is known about the protocol, and what was tried |
 | `tools/` | Python scripts for exploring a bed from a computer |
 
+## Evening firmness check (Linux, optional)
+
+`tools/restore_firmness.py` compares each side with the Favorite firmness saved in the bed and puts it
+back if it differs. SleepApp saves every firmness change as the Favorite. Write the bed's address to
+`.bed-address`, then schedule it for 8 PM each day:
+
+    systemctl --user link "$PWD"/schedule/sleepapp-firmness.service
+    systemctl --user enable --now "$PWD"/schedule/sleepapp-firmness.timer
+
+The unit expects the project in `~/Projects/SleepApp`.
+
 ## Credit
 
 The protocol knowledge comes from [ha_smartbed](https://github.com/kristofferR/ha_smartbed) by

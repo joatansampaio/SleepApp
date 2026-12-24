@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the bed's firmness every evening
+
+[Timer]
+OnCalendar=*-*-* 20:00:00
+# If the computer was off at 8 PM, skip the day so the pump never starts late at night.
+Persistent=false
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
