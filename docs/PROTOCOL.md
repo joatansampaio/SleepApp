@@ -50,6 +50,7 @@ addresses, so an iPhone app must find the bed by service UUID and name.
 | Base features | `42 25 0` | `01 64 64 15 15 00 00` | Flags `15`: dual board, foot, light |
 | Base position | `42 12 0` | `42 03 02 00 00 ...` | Still, configured, no homing needed; heads 3 and 2, feet 0 |
 | Under-bed light | `42 14 3` | `00 00 00` | Off |
+| Auto-adjust (Responsive Air) | `52 1C 0` + text `LRSG` | first byte `03` | Bit 0 right, bit 1 left: on for both |
 
 Base position with sub 2 or 3 is not a plain read: it means "keep moving".
 
@@ -63,6 +64,7 @@ Base position with sub 2 or 3 is not a plain read: it means "keep moving".
 | Save Favorite firmness | `02 13 side` | value |
 | Preset | `42 15 side` | preset, `00`. Favorite 1, Flat 4, Zero G 5, Snore 6 |
 | Head / foot position | `42 11 side` | 12 bytes of `FF`; head: bytes 0-1 = target, `00`; foot: bytes 2-3. **Observed:** left head 2 to 10 in under 4 s and back to 1; no other section moved |
+| Auto-adjust on/off | `52 1B 0` | text `LRRE` (right) or `LRLE` (left), then `00 00 00 01` on or `00 00 00 00` off. **Observed:** off worked for the left side; on was acknowledged twice but stayed off. Do not rely on it |
 | Stop the base | `52 1B 0` | text `MFHR110` (right) or `MFHL110` (left). **Observed:** left accepted while still; not yet tried mid-movement |
 
 - A position move needs repeated position reads with sub 2 (right) or 3 (left), about 3 per second, until it

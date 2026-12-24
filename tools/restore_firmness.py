@@ -87,7 +87,7 @@ async def main():
     print(text)
     if not DRY and (not ok or "restored" in text):
         with contextlib.suppress(Exception):
-            subprocess.run(["notify-send", "SleepApp evening check", text], timeout=5)
+            subprocess.run(["notify-send", "SleepApp firmness check", text], timeout=5)
     return 0 if ok else 1
 
 def self_test():

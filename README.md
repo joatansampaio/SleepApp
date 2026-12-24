@@ -31,11 +31,11 @@ Pushing to `main` runs the tests and publishes `web/`.
 | `docs/PROTOCOL.md` | What is known about the protocol, and what was tried |
 | `tools/` | Python scripts for exploring a bed from a computer |
 
-## Evening firmness check (Linux, optional)
+## Scheduled firmness check (Linux, optional)
 
 `tools/restore_firmness.py` compares each side with the Favorite firmness saved in the bed and puts it
 back if it differs. SleepApp saves every firmness change as the Favorite. Write the bed's address to
-`.bed-address`, then schedule it for 8 PM each day:
+`.bed-address`, then schedule it for every 3 hours, day and night:
 
     systemctl --user link "$PWD"/schedule/sleepapp-firmness.service
     systemctl --user enable --now "$PWD"/schedule/sleepapp-firmness.timer
