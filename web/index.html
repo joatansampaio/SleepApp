@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#17131a">
+<title>SleepApp</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body data-view="start">
+<header>
+  <h1>SleepApp</h1>
+  <p id="status" role="status">Not connected</p>
+</header>
+
+<div id="alarm" role="alert" hidden><p></p><button type="button">Dismiss</button></div>
+
+<main>
+  <figure id="scene">
+    <svg viewBox="0 18 360 162" role="img" aria-label="Side view of the bed">
+      <defs><radialGradient id="glow"><stop offset="0" class="glow-in"/><stop offset="1" class="glow-out"/></radialGradient></defs>
+      <ellipse id="lamp" cx="185" cy="166" rx="170" ry="26" fill="url(#glow)"/>
+      <path class="frame" d="M52 143H318M78 143V164M292 143V164"/>
+      <g id="far" transform="translate(9 -9)"><path class="mattress"/><path class="pillow"/></g>
+      <g id="near"><path class="mattress"/><path class="pillow"/></g>
+    </svg>
+    <figcaption id="activity"></figcaption>
+  </figure>
+
+  <section id="start">
+    <div id="needs-browser" hidden>
+      <h2>Open this page in Bluefy</h2>
+      <p>Safari can't use Bluetooth on its own. Bluefy is a free browser that can.</p>
+      <ol>
+        <li><a href="https://apps.apple.com/app/id1492822055">Get Bluefy from the App Store</a></li>
+        <li>Copy this page's address and open it in Bluefy</li>
+      </ol>
+      <button type="button" class="primary" id="copy">Copy address</button>
+    </div>
+    <div id="can-connect">
+      <h2>Connect to your bed</h2>
+      <p>Close the SleepIQ app first and stay near the bed. It talks to one phone at a time.</p>
+      <button type="button" class="primary" id="connect">Connect</button>
+      <button type="button" class="quiet" id="another" hidden>Choose a different bed</button>
+    </div>
+    <button type="button" class="quiet" id="demo">Try the demo bed</button>
+  </section>
+
+  <div id="controls">
+    <section id="base" aria-labelledby="base-title">
+      <h2 id="base-title">Position</h2>
+      <div class="segments" role="radiogroup" aria-label="Side to move">
+        <label><input type="radio" name="side" value="left"><span>Left</span></label>
+        <label><input type="radio" name="side" value="both"><span>Both</span></label>
+        <label><input type="radio" name="side" value="right"><span>Right</span></label>
+      </div>
+      <div class="holds">
+        <div role="group" aria-label="Head">
+          <button type="button" data-axis="head" data-up="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>Raise head</button>
+          <button type="button" data-axis="head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>Lower head</button>
+        </div>
+        <div role="group" aria-label="Foot" id="foot">
+          <button type="button" data-axis="foot" data-up="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg>Raise foot</button>
+          <button type="button" data-axis="foot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>Lower foot</button>
+        </div>
+      </div>
+      <p class="hint">Hold to move. Let go to stop.</p>
+      <div class="presets" role="group" aria-label="Presets">
+        <button type="button" data-preset="flat">Flat</button>
+        <button type="button" data-preset="zerog">Zero G</button>
+        <button type="button" data-preset="snore">Snore</button>
+        <button type="button" data-preset="favorite">Favorite</button>
+      </div>
+      <p class="hint">Presets keep going after one tap. Use Stop to end them early.</p>
+    </section>
+
+    <section aria-labelledby="firm-title">
+      <h2 id="firm-title">Firmness</h2>
+      <div class="firm">
+        <div data-side="left" role="group" aria-label="Left side firmness">
+          <h3>Left</h3><output>–</output>
+          <div><button type="button" data-step="-5" aria-label="Softer, left side">−</button><button type="button" data-step="5" aria-label="Firmer, left side">+</button></div>
+          <p class="hint"></p>
+        </div>
+        <div data-side="right" role="group" aria-label="Right side firmness">
+          <h3>Right</h3><output>–</output>
+          <div><button type="button" data-step="-5" aria-label="Softer, right side">−</button><button type="button" data-step="5" aria-label="Firmer, right side">+</button></div>
+          <p class="hint"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="light-row">
+      <h2 id="light-title">Under-bed light</h2>
+      <button type="button" id="light" role="switch" aria-checked="false" aria-labelledby="light-title"><span></span></button>
+    </section>
+
+    <button type="button" class="quiet" id="disconnect">Disconnect</button>
+  </div>
+</main>
+
+<div id="stopbar"><button type="button" id="stop">Stop</button></div>
+<div id="toast" role="status"></div>
+
+<dialog id="safety" aria-labelledby="safety-title">
+  <h2 id="safety-title">Before the bed moves</h2>
+  <ul>
+    <li>Look underneath and around it for children, pets and cables.</li>
+    <li>Stay where you can see it.</li>
+    <li>Keep the bed's own remote nearby in case the phone loses its connection.</li>
+  </ul>
+  <div><button type="button" id="clear" class="primary">The bed is clear</button><button type="button" id="not-now" class="quiet">Not now</button></div>
+</dialog>
+<noscript>SleepApp needs JavaScript.</noscript>
+</body>
+</html>

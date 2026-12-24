@@ -1,0 +1,5 @@
+.bed-client-id
+__pycache__/
+.venv/
+node_modules/
+.claude/
